@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  test_db:
+    image: postgres:16-alpine
+    container_name: artist_test_db
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: artist_test_db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d artist_test_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  test_minio:
+    image: minio/minio
+    container_name: artist_test_minio
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    command: server /data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  tests:
+    build:
+      context: ./backend
+    container_name: artist_tests
+    depends_on:
+      test_db:
+        condition: service_healthy
+      test_minio:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://user:password@test_db:5432/artist_test_db
+      MINIO_ENDPOINT: test_minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      MINIO_BUCKET_NAME: test-artworks
+      MINIO_SECURE: "False"
+      MINIO_PUBLIC_URL: http://test_minio:9000/test-artworks
+      SECRET_KEY: test-secret
+      ALGORITHM: HS256
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: admin
+    command: pytest --cov=app --cov-report=term-missing --cov-fail-under=100
